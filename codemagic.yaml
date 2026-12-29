@@ -1,31 +1,36 @@
 workflows:
   mind-ios:
-    name: Mind iOS
-    max_build_duration: 60
-
+    name: Mind IPA
+    instance_type: mac_mini_m2
     environment:
       xcode: latest
-      ios_signing:
-        distribution_type: ad_hoc
-        bundle_identifier: de.mind.app
 
     scripts:
       - name: Install XcodeGen
         script: |
-          brew install xcodegen || true
+          brew install xcodegen
 
       - name: Generate Xcode project
         script: |
-          xcodegen generate --spec project.yml
+          xcodegen generate
 
-      - name: Apply iOS signing
+      - name: Build unsigned app
         script: |
-          xcode-project use-profiles
+          xcodebuild             -project Mind.xcodeproj             -scheme Len             -configuration Release             -sdk iphoneos             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             build
 
-      - name: Build signed Mind IPA
+      - name: Package ad-hoc IPA
         script: |
-          xcode-project build-ipa             --project "Mind.xcodeproj"             --scheme "Len"
+          rm -rf Payload Mind.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Len.app Payload/Mind.app
+
+          if [ -d "Payload/Mind.app/PlugIns/MindWidgets.appex" ]; then
+            codesign -f -s - "Payload/Mind.app/PlugIns/MindWidgets.appex"
+          fi
+
+          codesign -f -s - --entitlements Len.entitlements "Payload/Mind.app"
+          zip -r Mind.ipa Payload
 
     artifacts:
-      - build/ios/ipa/*.ipa
+      - Mind.ipa
       - /tmp/xcodebuild_logs/*.log
