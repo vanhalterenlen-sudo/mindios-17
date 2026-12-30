@@ -12,25 +12,27 @@ workflows:
 
       - name: Generate Xcode project
         script: |
+          # glassEffect gibt es erst ab iOS 26, deshalb ueber den Ersatz in GlassCompat.swift
+          sed -i '' 's/\.glassEffect(\.regular, in: /.mindGlass(in: /g' Sources/App.swift
           xcodegen generate
 
       - name: Build unsigned app
         script: |
-          xcodebuild             -project Mind.xcodeproj             -scheme Len             -configuration Release             -sdk iphoneos             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             build
+          if ! xcodebuild -project Mind.xcodeproj -scheme Len -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1; then
+            echo "=== FEHLER ==="
+            grep -E "error:" build.log | sort -u
+            exit 1
+          fi
 
       - name: Package ad-hoc IPA
         script: |
           rm -rf Payload Mind.ipa
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Len.app Payload/Mind.app
-
-          if [ -d "Payload/Mind.app/PlugIns/MindWidgets.appex" ]; then
-            codesign -f -s - "Payload/Mind.app/PlugIns/MindWidgets.appex"
-          fi
-
+          codesign -f -s - --entitlements MindWidgets.entitlements "Payload/Mind.app/PlugIns/MindWidgets.appex"
           codesign -f -s - --entitlements Len.entitlements "Payload/Mind.app"
           zip -r Mind.ipa Payload
 
     artifacts:
       - Mind.ipa
-      - /tmp/xcodebuild_logs/*.log
+      - build.log

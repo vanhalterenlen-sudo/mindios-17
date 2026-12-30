@@ -29,18 +29,32 @@ struct AddMindTaskIntent: AppIntent {
     }
 }
 
+struct StartMorningIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Morgenroutine starten"
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        MorningActivity.sync(force: true)
+        return .result()
+    }
+}
+
 struct MindShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
-                intent: AddMindTaskIntent(),
-                phrases: [
-                    "Füge eine Aufgabe zu \\(.applicationName) hinzu",
-                    "Neue Aufgabe in \\(.applicationName)"
-                ],
-                shortTitle: "Aufgabe hinzufügen",
-                systemImageName: "checkmark.circle"
-            )
-        ]
+        AppShortcut(
+            intent: AddMindTaskIntent(),
+            phrases: [
+                "Füge eine Aufgabe zu \(.applicationName) hinzu",
+                "Neue Aufgabe in \(.applicationName)"
+            ],
+            shortTitle: "Aufgabe hinzufügen",
+            systemImageName: "checkmark.circle"
+        )
+        AppShortcut(
+            intent: StartMorningIntent(),
+            phrases: ["Morgenroutine in \(.applicationName) starten"],
+            shortTitle: "Morgenroutine starten",
+            systemImageName: "sun.max"
+        )
     }
 }

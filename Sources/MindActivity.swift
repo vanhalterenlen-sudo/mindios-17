@@ -42,7 +42,6 @@ enum MorningActivity {
 
     private struct Saved: Decodable { let routines: [MindRoutine] }
 
-    // Liest direkt aus dem Speicher, ohne einen neuen MindStore anzulegen
     private static func morningRoutine() -> MindRoutine? {
         let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
         let group = (renamed + ["group.de.mind.app"]).first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
@@ -52,19 +51,18 @@ enum MorningActivity {
         return saved.routines.first { $0.name.localizedCaseInsensitiveContains("morg") } ?? saved.routines.first
     }
 
-    // Plant die Karte für den nächsten Morgen um 7 Uhr, zwischen 5 und 11 Uhr startet sie sofort
-    @MainActor static func sync() {
+    // force: Start per Kurzbefehl. Ab iOS 26 wird zusätzlich der nächste Morgen vorgeplant.
+    @MainActor static func sync(force: Bool = false) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled,
               let routine = morningRoutine(), !routine.steps.isEmpty else { return }
         let calendar = Calendar.current
         let hour = calendar.component(.hour, from: .now)
         let today = MindStore.dayKey(.now)
-        let now = (5..<11).contains(hour) && !routine.completedDates.contains(today)
+        let now = force || ((5..<11).contains(hour) && !routine.completedDates.contains(today))
         guard let next = calendar.nextDate(after: .now, matching: DateComponents(hour: 7, minute: 0), matchingPolicy: .nextTime) else { return }
         let day = now ? today : MindStore.dayKey(next)
-        // iOS begrenzt die Datenmenge einer Live-Aktivität, deshalb höchstens 30 Schritte
         let steps = Array(routine.steps.prefix(30))
-        let all = Activity<RoutineAttributes>.activities
+        let all = Activity<RoutineAttributes>.activities.filter { $0.activityState != .ended && $0.activityState != .dismissed }
         if all.contains(where: { $0.attributes.day == day && $0.attributes.steps == steps }) { return }
 
         for old in all where old.attributes.day < today || old.attributes.day == day {
@@ -79,7 +77,7 @@ enum MorningActivity {
         let content = ActivityContent(state: RoutineAttributes.ContentState(done: steps.map { _ in false }), staleDate: nil)
         if now {
             _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
-        } else {
+        } else if #available(iOS 26.0, *) {
             let alert = AlertConfiguration(title: "Guten Morgen", body: "Deine Morgenroutine wartet.", sound: .default)
             _ = try? Activity.request(attributes: attributes, content: content, pushType: nil, style: .standard, alertConfiguration: alert, start: next)
         }
